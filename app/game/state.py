@@ -36,7 +36,7 @@ class EntradaLog:
 class Sesion:
     id: str = field(default_factory=lambda: uuid.uuid4().hex[:12])
     tema: str = ""
-    idioma: str = "es"
+    idioma: str = "en"           # "en" | "es" (se fija al crear y se guarda)
     modo: str = "campana"        # "campana" | "oneshot"
     estado: EstadoPartida = EstadoPartida.CREADA
     # Historia visible para el jugador (intro/resumen).

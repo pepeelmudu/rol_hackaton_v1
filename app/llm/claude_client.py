@@ -23,19 +23,27 @@ from app.llm import prompts, tools as game_tools
 from app.game.state import Sesion
 
 
+def _dir_idioma(idioma: str) -> str:
+    """Directiva para que el texto de cara al jugador salga en el idioma elegido."""
+    return ("Escribe SIEMPRE al jugador en ESPAÑOL." if idioma == "es"
+            else "Always write everything shown to the player in ENGLISH.")
+
+
 class ClaudeMaster:
     def __init__(self, api_key: str | None = None):
         self._client = anthropic.Anthropic(api_key=api_key or require_key("ANTHROPIC_API_KEY"))
 
     # ── generación profunda de la historia (Opus) ───────────────────────────--
-    def generar_historia(self, tema: str, contexto_rag: str = "", modo: str = "campana") -> dict:
+    def generar_historia(self, tema: str, contexto_rag: str = "", modo: str = "campana",
+                         idioma: str = "en") -> dict:
         contexto = f"\n\nMaterial de referencia (reglas/lore/campañas):\n{contexto_rag}" if contexto_rag else ""
         forma = ("Es un ONE-SHOT: una aventura autoconclusiva, resoluble en una sesión, con un "
                  "final claro y alcanzable." if modo == "oneshot" else
                  "Es una CAMPAÑA: un arco más amplio y ramificado, con varias capas y giros para "
                  "varias sesiones.")
         user = (f"Diseña una aventura con esta temática propuesta por el jugador:\n"
-                f"«{tema}»\n{forma}{contexto}")
+                f"«{tema}»\n{forma}\n{_dir_idioma(idioma)} (los campos visibles para el "
+                f"jugador deben ir en ese idioma).{contexto}")
         with self._client.messages.stream(
             model=ANTHROPIC_MODEL_STORY,
             max_tokens=STORY_MAX_TOKENS,
@@ -50,9 +58,10 @@ class ClaudeMaster:
         return json.loads(texto)
 
     # ── chispa del personaje (Sonnet, barato) ────────────────────────────────
-    def generar_personaje(self, tema: str, ambientacion: str = "") -> dict:
+    def generar_personaje(self, tema: str, ambientacion: str = "", idioma: str = "en") -> dict:
         amb = f"\nAmbientación: {ambientacion}" if ambientacion else ""
-        user = f"Temática de la partida: «{tema}».{amb}\nCrea un personaje que encaje."
+        user = (f"Temática de la partida: «{tema}».{amb}\nCrea un personaje que encaje. "
+                f"{_dir_idioma(idioma)}")
         with self._client.messages.stream(
             model=ANTHROPIC_MODEL_TURN,
             max_tokens=600,
@@ -125,7 +134,7 @@ class ClaudeMaster:
         info = next((x for x in pnjs if x.get("nombre", "").lower() == nombre.lower()), None)
         rol = info.get("rol", "un personaje del entorno") if info else "un personaje del entorno"
         secreto = info.get("secreto", "tiene intereses propios") if info else "tiene intereses propios"
-        system = prompts.PNJ_SYSTEM.format(nombre=nombre, rol=rol, secreto=secreto)
+        system = prompts.PNJ_SYSTEM.format(nombre=nombre, rol=rol, secreto=secreto) + " " + _dir_idioma(sesion.idioma)
         mem = list(sesion.pnj_memoria.get(nombre, []))[-6:]
         messages = mem + [{"role": "user", "content": contexto}]
         msg = self._client.messages.create(
@@ -144,7 +153,7 @@ class ClaudeMaster:
               on_tool: Callable[[str, dict, dict], None] | None = None,
               should_cancel: Callable[[], bool] | None = None,
               rng: random.Random | None = None) -> str:
-        system = self._system_cacheado()
+        system = self._system_cacheado(sesion.idioma)
         messages = self._construir_mensajes(sesion, accion_jugador, contexto_rag, beat)
 
         texto_final = ""
@@ -198,11 +207,12 @@ class ClaudeMaster:
         return texto_final
 
     # ── helpers ──────────────────────────────────────────────────────────────
-    def _system_cacheado(self) -> list[dict]:
-        """Bloque estático del system con prompt caching (reglas + persona)."""
+    def _system_cacheado(self, idioma: str = "en") -> list[dict]:
+        """Bloque estático del system con prompt caching (reglas + persona + idioma)."""
         return [{
             "type": "text",
-            "text": prompts.MASTER_SYSTEM.format(resumen_reglas=prompts.RESUMEN_REGLAS),
+            "text": prompts.MASTER_SYSTEM.format(resumen_reglas=prompts.RESUMEN_REGLAS)
+                    + "\n\n" + _dir_idioma(idioma),
             "cache_control": {"type": "ephemeral"},
         }]
 

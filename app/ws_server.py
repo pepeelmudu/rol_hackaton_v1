@@ -66,6 +66,7 @@ def _persistir(s: Sesion) -> None:
 class CrearSesion(BaseModel):
     tema: str
     modo: str = "campana"   # "campana" | "oneshot"
+    idioma: str = "en"      # "en" | "es"
 
 
 class EditarLog(BaseModel):
@@ -92,7 +93,8 @@ async def listar():
 @app.post("/api/session")
 async def crear(body: CrearSesion):
     modo = body.modo if body.modo in ("campana", "oneshot") else "campana"
-    s = Sesion(tema=body.tema.strip(), modo=modo)
+    idioma = body.idioma if body.idioma in ("en", "es") else "en"
+    s = Sesion(tema=body.tema.strip(), modo=modo, idioma=idioma)
     _persistir(s)
     return s.to_player_dict()
 
@@ -120,7 +122,7 @@ async def generar_historia(sid: str):
     contexto = await loop.run_in_executor(_executor, retriever.recuperar, s.tema)
 
     def _gen():
-        return _get_master().generar_historia(s.tema, contexto, modo=s.modo)
+        return _get_master().generar_historia(s.tema, contexto, modo=s.modo, idioma=s.idioma)
 
     historia = await loop.run_in_executor(_executor, _gen)
     # Separa vista del jugador y notas ocultas del director.
@@ -156,7 +158,7 @@ async def generar_personaje(sid: str):
 
     def _flavor():
         try:
-            return _get_master().generar_personaje(s.tema, amb)
+            return _get_master().generar_personaje(s.tema, amb, idioma=s.idioma)
         except Exception as e:
             print(f"[PERSONAJE] flavor falló: {e!r}", flush=True)
             return {}
@@ -321,6 +323,12 @@ async def game(ws: WebSocket):
 
             if tipo == "interrumpir":
                 await cortar()
+                continue
+
+            if tipo == "callar":              # parar SOLO la voz (sin cancelar el turno)
+                if tts:
+                    tts.stop()
+                await _safe_send(ws, {"type": "voz_parada"})
                 continue
 
             # Narrar un texto fijo con voz (p.ej. la intro al entrar a jugar).

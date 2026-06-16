@@ -93,24 +93,29 @@
   .reloj .seg{display:flex;gap:3px}
   .reloj .seg i{flex:1;height:8px;border-radius:2px;background:#05100c;border:1px solid var(--line)}
   .reloj .seg i.on{background:var(--warn);border-color:var(--warn)}
+  #gameover{position:fixed;inset:0;z-index:100;background:rgba(3,8,6,.88)}
+  #composer.readonly{opacity:.5;pointer-events:none}
 </style>
 </head>
 <body>
 
-<!-- 1) Inicio -->
+<!-- 1) Start -->
 <div id="start" class="center">
   <div class="card">
-    <h1>Master IA · Rol</h1>
-    <div class="sub">Una IA dirige una partida de rol de horror techy. Inspirado en La Llamada de Cthulhu.</div>
-    <textarea id="tema" rows="3" placeholder="Describe la temática de la partida… p.ej.: 'Hackers que destapan una cripto-secta que adora a una IA dormida'"></textarea>
+    <div style="display:flex;justify-content:flex-end;margin-bottom:4px">
+      <button id="langToggle" class="ghost" style="padding:4px 10px;font-size:11px">ES</button>
+    </div>
+    <h1 data-i18n="appTitle">AI Game Master</h1>
+    <div class="sub" data-i18n="startSub">An AI runs a techy-horror tabletop RPG. Inspired by Call of Cthulhu.</div>
+    <textarea id="tema" rows="3" data-i18n-ph="temaPh" placeholder="Describe the theme… e.g.: 'Hackers uncovering a crypto-cult that worships a dormant AI'"></textarea>
     <div class="row">
-      <button id="btnGen">Generar historia</button>
-      <label class="toggle">Modo
+      <button id="btnGen" data-i18n="btnGen">Generate story</button>
+      <label class="toggle"><span data-i18n="modeLabel">Mode</span>
         <select id="modo" style="background:#05100c;border:1px solid var(--line);color:var(--txt);border-radius:6px;padding:5px">
-          <option value="campana">Campaña</option>
-          <option value="oneshot">One-shot</option>
+          <option value="campana" data-i18n="optCampaign">Campaign</option>
+          <option value="oneshot" data-i18n="optOneshot">One-shot</option>
         </select></label>
-      <span class="sub" style="margin:0">1 jugador (tú) + el Master</span>
+      <span class="sub" style="margin:0" data-i18n="playersNote">1 player (you) + the Master</span>
     </div>
     <div id="genSpin" class="hidden">
       <div class="prog"><i></i></div>
@@ -121,79 +126,81 @@
   </div>
 </div>
 
-<!-- 2) Historia generada -->
+<!-- 2) Generated story -->
 <div id="story" class="center hidden">
   <div class="card">
     <h1 id="stTitle"></h1>
     <div id="stPremise" class="sub"></div>
     <div id="stIntro" style="line-height:1.6;font-size:14px;color:var(--dim);max-height:46vh;overflow:auto"></div>
     <div class="row">
-      <button id="btnStart">Crear personaje</button>
-      <button class="ghost" id="btnRegen">Regenerar historia</button>
+      <button id="btnStart" data-i18n="btnCreateChar">Create character</button>
+      <button class="ghost" id="btnRegen" data-i18n="btnRegenStory">Regenerate story</button>
     </div>
   </div>
 </div>
 
-<!-- 2b) Creación de personaje -->
+<!-- 2b) Character creation -->
 <div id="char" class="center hidden">
   <div class="card">
-    <h1>Tu personaje</h1>
-    <div class="sub">Generado al azar. Cambia lo que quieras antes de empezar.</div>
-    <div id="charSpin"><div class="prog"><i></i></div><div class="spinner">Creando personaje…</div></div>
+    <h1 data-i18n="charTitle">Your character</h1>
+    <div class="sub" data-i18n="charSub">Randomly generated. Change anything before you start.</div>
+    <div id="charSpin"><div class="prog"><i></i></div><div class="spinner" data-i18n="charSpin">Creating character…</div></div>
     <div id="charForm" class="hidden">
       <div class="row" style="gap:10px;margin-top:6px">
-        <label style="flex:1;font-size:11px;color:var(--dim)">NOMBRE<input id="cNombre"></label>
-        <label style="width:140px;font-size:11px;color:var(--dim)">SEXO<input id="cSexo"></label>
+        <label style="flex:1;font-size:11px;color:var(--dim)"><span data-i18n="lblName">NAME</span><input id="cNombre"></label>
+        <label style="width:140px;font-size:11px;color:var(--dim)"><span data-i18n="lblSex">SEX</span><input id="cSexo"></label>
       </div>
-      <label style="display:block;margin-top:10px;font-size:11px;color:var(--dim)">OCUPACIÓN<input id="cOcup"></label>
+      <label style="display:block;margin-top:10px;font-size:11px;color:var(--dim)"><span data-i18n="lblOcc">OCCUPATION</span><input id="cOcup"></label>
       <div id="cHist" class="sub" style="margin-top:12px;line-height:1.5"></div>
       <div id="cAttrs" style="display:flex;flex-wrap:wrap;gap:6px;margin-top:6px;font-size:11px"></div>
     </div>
     <div class="row">
-      <button id="btnEmpezar">Empezar partida</button>
-      <button class="ghost" id="btnRegenChar">Regenerar personaje</button>
+      <button id="btnEmpezar" data-i18n="btnStartGame">Start game</button>
+      <button class="ghost" id="btnRegenChar" data-i18n="btnRegenChar">Regenerate character</button>
     </div>
   </div>
 </div>
 
-<!-- 3) Partida -->
+<!-- 3) Game -->
 <div id="play" class="hidden">
   <aside id="sheet">
+    <button id="btnSalir" class="ghost" data-i18n="btnExit" style="width:100%;margin-bottom:12px;padding:7px;font-size:12px">← Close game</button>
     <div id="avatarBox"><canvas id="avatar"></canvas><div class="cap">Master</div></div>
     <div id="relojesBox"></div>
-    <h2>Personaje</h2>
+    <h2 data-i18n="hChar">Character</h2>
     <div id="charName" style="font-size:13px;margin-bottom:12px;color:var(--accent)"></div>
-    <div class="stat"><span>Puntos de Vida</span><span id="pvTxt"></span></div>
+    <div class="stat"><span data-i18n="hHP">Hit Points</span><span id="pvTxt"></span></div>
     <div class="bar"><i id="pvBar"></i></div>
-    <div class="stat"><span>Cordura</span><span id="sanTxt"></span></div>
+    <div class="stat"><span data-i18n="hSan">Sanity</span><span id="sanTxt"></span></div>
     <div class="bar san"><i id="sanBar"></i></div>
-    <h2 style="margin-top:18px">Características</h2>
+    <h2 style="margin-top:18px" data-i18n="hStats">Characteristics</h2>
     <div id="chars"></div>
-    <h2 style="margin-top:18px">Habilidades</h2>
+    <h2 style="margin-top:18px" data-i18n="hSkills">Skills</h2>
     <div id="skills"></div>
   </aside>
   <section id="main">
     <div id="agentbar">
-      <span class="ag" data-ag="director">🎬 Director</span>
-      <span class="ag" data-ag="narrador">✍️ Narrador</span>
-      <span class="ag" data-ag="mundo">🌐 Mundo</span>
+      <span class="ag" data-ag="director" data-i18n="agDirector">🎬 Director</span>
+      <span class="ag" data-ag="narrador" data-i18n="agNarrator">✍️ Narrator</span>
+      <span class="ag" data-ag="mundo" data-i18n="agWorld">🌐 World</span>
       <span id="agMsg"></span>
     </div>
     <div id="log"></div>
     <div id="composer">
       <div class="row">
-        <input id="say" placeholder="¿Qué haces?  (Enter para enviar)" autocomplete="off">
-        <button id="btnSend">Enviar</button>
-        <button class="ghost" id="btnMute" title="silenciar audio (sigue por detrás)">🔊</button>
-        <button class="ghost" id="btnCortar" title="cortar al Master">✋ Cortar</button>
+        <input id="say" data-i18n-ph="sayPh" placeholder="What do you do?  (Enter to send)" autocomplete="off">
+        <button id="btnSend" data-i18n="btnSend">Send</button>
+        <button class="ghost" id="btnMute" title="mute audio (keeps going behind)">🔊</button>
+        <button class="ghost" id="btnCortar" data-i18n="btnCut" title="cut the Master">✋ Cut</button>
       </div>
       <div class="row">
-        <label class="toggle"><input type="checkbox" id="voiceOut" checked> voz del Master</label>
-        <label class="toggle">velocidad
+        <label class="toggle"><input type="checkbox" id="voiceOut" checked> <span data-i18n="masterVoice">Master voice</span></label>
+        <label class="toggle"><span data-i18n="speed">speed</span>
           <input type="range" id="vrate" min="0.75" max="2.0" step="0.05" value="1.0" style="width:90px">
           <span id="vrateTxt">1.0×</span></label>
-        <label class="toggle"><input type="checkbox" id="voiceIn"> voz-in (experimental)</label>
-        <button class="ghost" id="btnExport">Descargar log</button>
+        <label class="toggle"><input type="checkbox" id="voiceIn"> <span data-i18n="voiceIn">voice-in (experimental)</span></label>
+        <button class="ghost" id="btnStopVoz" data-i18n="stopVoice">⏹ Stop voice</button>
+        <button class="ghost" id="btnExport" data-i18n="btnExport">Download log</button>
       </div>
     </div>
   </section>
@@ -206,7 +213,10 @@
   <div class="card" style="text-align:center">
     <h1 id="goTitle"></h1>
     <div id="goText" style="line-height:1.6;color:var(--dim);margin:16px 0;max-height:50vh;overflow:auto"></div>
-    <button onclick="location.reload()">Nueva partida</button>
+    <div class="row" style="justify-content:center">
+      <button id="btnLeer" class="ghost" data-i18n="goRead">Read the log</button>
+      <button onclick="location.reload()" data-i18n="btnNewGame">New game</button>
+    </div>
   </div>
 </div>
 
@@ -214,7 +224,80 @@
 const $ = s => document.querySelector(s);
 let SID = null, ws = null, recog = null, gotAudio = false, serverVoice = false;
 let TURN = null, turnActive = false;
+let ended = false, pendingGO = null, goTimer = null;
 const scrollLog = () => { $('#log').scrollTop = $('#log').scrollHeight; };
+
+// ── i18n (inglés por defecto; toggle EN/ES en la portada) ────────────────────
+const I18N = {
+  en: {
+    appTitle:"AI Game Master", startSub:"An AI runs a techy-horror tabletop RPG. Inspired by Call of Cthulhu.",
+    temaPh:"Describe the theme… e.g.: 'Hackers uncovering a crypto-cult that worships a dormant AI'",
+    btnGen:"Generate story", modeLabel:"Mode", optCampaign:"Campaign", optOneshot:"One-shot",
+    playersNote:"1 player (you) + the Master", btnCreateChar:"Create character", btnRegenStory:"Regenerate story",
+    charTitle:"Your character", charSub:"Randomly generated. Change anything before you start.",
+    charSpin:"Creating character…", lblName:"NAME", lblSex:"SEX", lblOcc:"OCCUPATION",
+    btnStartGame:"Start game", btnRegenChar:"Regenerate character",
+    hChar:"Character", hHP:"Hit Points", hSan:"Sanity", hStats:"Characteristics", hSkills:"Skills", hClocks:"Clocks",
+    agDirector:"🎬 Director", agNarrator:"✍️ Narrator", agWorld:"🌐 World",
+    sayPh:"What do you do?  (Enter to send)", btnSend:"Send", btnCut:"✋ Cut",
+    masterVoice:"Master voice", speed:"speed", voiceIn:"voice-in (experimental)", btnExport:"Download log",
+    btnNewGame:"New game", savedTitle:"Continue a game", sContinue:"Continue",
+    mCampaign:"campaign", mOneshot:"one-shot",
+    est_creada:"no story", est_historia_generada:"story ready", est_creando_personaje:"creating pc",
+    est_jugando:"in play", est_terminada:"finished",
+    agDirThinking:"🎬 Director: planning the beat…", agDirReady:"🎬 ", agNarr:"✍️ Narrator improvising…",
+    agWorldMove:"🌐 The world stirs…", worldStable:"🌐 world stable", pnjResponds:" (agent) responds…",
+    goMuerte:"☠ YOU DIED", goLocura:"🌀 TERMINAL MADNESS", goFinal:"⌛ THE STORY ENDS",
+    genErr:"Error generating the story: ", charErr:"Error creating character: ",
+    editPrompt:"Edit entry:", delConfirm:"Delete this entry?", delGameConfirm:"Delete this game?",
+    who_master:"Master", who_jugador:"You", voiceInUnsupported:"Your browser doesn't support voice-in",
+    btnExit:"← Close game", exitConfirm:"Close the game and go back to the menu? (your progress is saved)",
+    goRead:"Read the log", endedPh:"The game has ended", replayHint:"Double-click to hear it again",
+    stopVoice:"⏹ Stop voice",
+    genMsgs:["Weaving the plot, layer by layer…","Planting clues and red herrings…","Awakening the characters…",
+             "Hiding the truth beneath layers…","Tracing the threads of the investigation…","Calibrating the horror…",
+             "Writing the possible endings…"],
+  },
+  es: {
+    appTitle:"Master IA · Rol", startSub:"Una IA dirige una partida de rol de horror techy. Inspirado en La Llamada de Cthulhu.",
+    temaPh:"Describe la temática… p.ej.: 'Hackers que destapan una cripto-secta que adora a una IA dormida'",
+    btnGen:"Generar historia", modeLabel:"Modo", optCampaign:"Campaña", optOneshot:"One-shot",
+    playersNote:"1 jugador (tú) + el Master", btnCreateChar:"Crear personaje", btnRegenStory:"Regenerar historia",
+    charTitle:"Tu personaje", charSub:"Generado al azar. Cambia lo que quieras antes de empezar.",
+    charSpin:"Creando personaje…", lblName:"NOMBRE", lblSex:"SEXO", lblOcc:"OCUPACIÓN",
+    btnStartGame:"Empezar partida", btnRegenChar:"Regenerar personaje",
+    hChar:"Personaje", hHP:"Puntos de Vida", hSan:"Cordura", hStats:"Características", hSkills:"Habilidades", hClocks:"Relojes",
+    agDirector:"🎬 Director", agNarrator:"✍️ Narrador", agWorld:"🌐 Mundo",
+    sayPh:"¿Qué haces?  (Enter para enviar)", btnSend:"Enviar", btnCut:"✋ Cortar",
+    masterVoice:"voz del Master", speed:"velocidad", voiceIn:"voz-in (experimental)", btnExport:"Descargar log",
+    btnNewGame:"Nueva partida", savedTitle:"Continuar una partida", sContinue:"Continuar",
+    mCampaign:"campaña", mOneshot:"one-shot",
+    est_creada:"sin historia", est_historia_generada:"historia lista", est_creando_personaje:"creando pj",
+    est_jugando:"en juego", est_terminada:"terminada",
+    agDirThinking:"🎬 Director: planificando el beat…", agDirReady:"🎬 ", agNarr:"✍️ Narrador improvisa…",
+    agWorldMove:"🌐 El mundo se mueve…", worldStable:"🌐 mundo estable", pnjResponds:" (agente) responde…",
+    goMuerte:"☠ HAS MUERTO", goLocura:"🌀 LOCURA TERMINAL", goFinal:"⌛ FIN DE LA HISTORIA",
+    genErr:"Error generando la historia: ", charErr:"Error creando personaje: ",
+    editPrompt:"Editar entrada:", delConfirm:"¿Borrar esta entrada?", delGameConfirm:"¿Borrar esta partida?",
+    who_master:"Master", who_jugador:"Tú", voiceInUnsupported:"Tu navegador no soporta voz-in",
+    btnExit:"← Cerrar partida", exitConfirm:"¿Cerrar la partida y volver al menú? (tu progreso queda guardado)",
+    goRead:"Leer el chat", endedPh:"La partida ha terminado", replayHint:"Doble clic para escuchar de nuevo",
+    stopVoice:"⏹ Parar voz",
+    genMsgs:["Tejiendo la trama, capa a capa…","Sembrando pistas y pruebas falsas…","Despertando a los personajes…",
+             "Ocultando la verdad bajo varias capas…","Trazando los caminos de la investigación…","Calibrando el horror…",
+             "Escribiendo los finales posibles…"],
+  },
+};
+let LANG = localStorage.getItem('rol_lang') || 'en';
+const t = k => (I18N[LANG] || I18N.en)[k] ?? k;
+function applyLang(lang){
+  LANG = (lang === 'es') ? 'es' : 'en';
+  localStorage.setItem('rol_lang', LANG);
+  document.documentElement.lang = LANG;
+  document.querySelectorAll('[data-i18n]').forEach(el => { const v = I18N[LANG][el.dataset.i18n]; if (v != null) el.textContent = v; });
+  document.querySelectorAll('[data-i18n-ph]').forEach(el => { const v = I18N[LANG][el.dataset.i18nPh]; if (v != null) el.placeholder = v; });
+  const lt = $('#langToggle'); if (lt) lt.textContent = LANG === 'en' ? 'ES' : 'EN';
+}
 
 // Un turno del Master: el texto se revela acompasado al audio (empiezan juntos).
 function startTurn(){
@@ -283,18 +366,15 @@ const PCM = {
 };
 
 // ── pantalla 1: generar historia ─────────────────────────────────────────────
-const GEN_MSGS = [
-  'Tejiendo la trama, capa a capa…', 'Sembrando pistas y pruebas falsas…',
-  'Despertando a los personajes…', 'Ocultando la verdad bajo varias capas…',
-  'Trazando los caminos de la investigación…', 'Calibrando el horror…',
-  'Escribiendo los finales posibles…',
-];
 let genTicker = null;
 function startTicker(){
-  let i = 0; $('#genMsg').textContent = GEN_MSGS[0];
-  genTicker = setInterval(()=>{ i=(i+1)%GEN_MSGS.length; $('#genMsg').textContent = GEN_MSGS[i]; }, 2600);
+  const msgs = t('genMsgs'); let i = 0; $('#genMsg').textContent = msgs[0];
+  genTicker = setInterval(()=>{ i=(i+1)%msgs.length; $('#genMsg').textContent = msgs[i]; }, 2600);
 }
 function stopTicker(){ if(genTicker){ clearInterval(genTicker); genTicker=null; } }
+// toggle de idioma + aplicar al cargar
+$('#langToggle').onclick = () => applyLang(LANG === 'en' ? 'es' : 'en');
+applyLang(LANG);
 
 $('#btnGen').onclick = async () => {
   const tema = $('#tema').value.trim();
@@ -303,12 +383,12 @@ $('#btnGen').onclick = async () => {
   startTicker();
   try {
     let r = await fetch('/api/session', {method:'POST',headers:{'Content-Type':'application/json'},
-      body:JSON.stringify({tema, modo: ($('#modo')||{}).value || 'campana'})});
+      body:JSON.stringify({tema, modo: ($('#modo')||{}).value || 'campana', idioma: LANG})});
     const s = await r.json(); SID = s.id; localStorage.setItem('rol_sid', SID);
     r = await fetch(`/api/session/${SID}/historia`, {method:'POST'});
     const full = await r.json();
     mostrarHistoria(full.historia_publica);
-  } catch(e){ $('#startErr').textContent = 'Error generando la historia: '+e; }
+  } catch(e){ $('#startErr').textContent = t('genErr') + e; }
   finally { stopTicker(); $('#btnGen').disabled=false; $('#genSpin').classList.add('hidden'); }
 };
 // etiqueta de velocidad
@@ -344,7 +424,7 @@ async function generarPersonaje(){
       .map(([k,v])=>`<span class="skill" style="border:1px solid var(--line);border-radius:6px;padding:2px 7px">${k} ${v}</span>`).join('')
       + ` <span class="skill" style="color:var(--accent)">PV ${CHAR.pv_max}</span> <span class="skill" style="color:#b66bff">Cordura ${CHAR.cordura_max>=99?CHAR.caracteristicas.POD:CHAR.cordura}</span>`;
     $('#charForm').classList.remove('hidden');
-  } catch(e){ $('#cHist').textContent = 'Error creando personaje: '+e; }
+  } catch(e){ $('#cHist').textContent = t('charErr') + e; }
   finally { $('#charSpin').classList.add('hidden'); $('#btnEmpezar').disabled=false; $('#btnRegenChar').disabled=false; }
 }
 
@@ -363,9 +443,12 @@ $('#btnEmpezar').onclick = async () => {
 // Entra a la pantalla de juego (partida nueva o reanudada).
 function entrarAPartida(s, narrarIntro){
   localStorage.setItem('rol_sid', SID);
-  ['start','story','char'].forEach(id=>$('#'+id).classList.add('hidden'));
+  ['start','story','char','gameover'].forEach(id=>$('#'+id).classList.add('hidden'));
   $('#play').classList.remove('hidden');
   $('#log').innerHTML = '';                 // limpia por si reanudamos
+  ended = (s.estado === 'terminada');       // partida ya terminada → solo lectura
+  $('#say').disabled = ended; $('#btnSend').disabled = ended; $('#btnCortar').disabled = ended;
+  $('#say').placeholder = ended ? t('endedPh') : t('sayPh');
   renderFicha(s.personaje);
   renderRelojes(s.relojes);
   for (const e of (s.log||[])) addEntry(e.rol, e.texto, e.id);
@@ -379,21 +462,19 @@ async function listarPartidas(){
   try { items = (await (await fetch('/api/sessions')).json()).items || []; } catch(e){}
   const box = $('#saved');
   if (!items.length){ box.innerHTML=''; return; }
-  const ESTADO = {creada:'sin historia', historia_generada:'historia lista',
-                  creando_personaje:'creando pj', jugando:'en juego', terminada:'terminada'};
-  box.innerHTML = '<div class="sub" style="margin-bottom:8px">Continuar una partida</div>' +
+  box.innerHTML = `<div class="sub" style="margin-bottom:8px">${t('savedTitle')}</div>` +
     items.map(it=>`<div class="saved-row" data-id="${it.id}">
-        <span class="s-tema">${((it.tema||'(sin tema)')).replace(/</g,'&lt;').slice(0,46)}</span>
-        <span class="s-est" style="color:var(--accent)">${it.modo==='oneshot'?'one-shot':'campaña'}</span>
-        <span class="s-est">${ESTADO[it.estado]||it.estado}</span>
-        <button class="ghost s-go">Continuar</button>
+        <span class="s-tema">${((it.tema||'—')).replace(/</g,'&lt;').slice(0,46)}</span>
+        <span class="s-est" style="color:var(--accent)">${it.modo==='oneshot'?t('mOneshot'):t('mCampaign')}</span>
+        <span class="s-est">${t('est_'+it.estado)||it.estado}</span>
+        <button class="ghost s-go">${t('sContinue')}</button>
         <span class="s-del" title="borrar">✕</span>
       </div>`).join('');
   box.querySelectorAll('.saved-row').forEach(row=>{
     const id = row.dataset.id;
     row.querySelector('.s-go').onclick = ()=>reanudar(id);
     row.querySelector('.s-del').onclick = async ()=>{
-      if(!confirm('¿Borrar esta partida?')) return;
+      if(!confirm(t('delGameConfirm'))) return;
       await fetch(`/api/session/${id}`,{method:'DELETE'});
       if(localStorage.getItem('rol_sid')===id) localStorage.removeItem('rol_sid');
       listarPartidas();
@@ -436,7 +517,7 @@ function renderRelojes(relojes){
   const box = $('#relojesBox'); if(!box) return;
   const keys = Object.keys(relojes||{});
   if(!keys.length){ box.innerHTML=''; return; }
-  box.innerHTML = '<h2>Relojes</h2>' + keys.map(n=>{
+  box.innerHTML = '<h2>'+t('hClocks')+'</h2>' + keys.map(n=>{
     const r = relojes[n], max = r.max||6, act = r.actual||0;
     const segs = Array.from({length:max},(_,i)=>`<i class="${i<act?'on':''}"></i>`).join('');
     return `<div class="reloj"><div class="lab"><b>${n}</b><span>${act}/${max}</span></div><div class="seg">${segs}</div></div>`;
@@ -451,13 +532,61 @@ function setAgente(quien, activo, msg){
 }
 function agentesOff(){ document.querySelectorAll('#agentbar .ag').forEach(c=>c.classList.remove('active')); }
 
+// ── fin de partida: esperar a que la voz termine, luego mostrar la ventana ───
+function audioOcupado(){ return !!(PCM.ctx && PCM.next > PCM.ctx.currentTime + 0.05); }
+function esperarYMostrarGameOver(){
+  if (goTimer) return;
+  const t0 = Date.now();
+  goTimer = setInterval(()=>{
+    const hablando = audioOcupado() || (TURN && TURN.tick);
+    if (!hablando || Date.now()-t0 > 90000){
+      clearInterval(goTimer); goTimer = null;
+      mostrarGameOver(pendingGO);
+    }
+  }, 300);
+}
+function mostrarGameOver(m){
+  if(!m) return;
+  const titulos = {muerte:t('goMuerte'), locura:t('goLocura'), final:t('goFinal')};
+  $('#goTitle').textContent = titulos[m.causa] || 'FIN';
+  $('#goTitle').style.color = m.causa==='muerte' ? 'var(--warn)' : (m.causa==='locura' ? '#b66bff' : 'var(--accent)');
+  $('#goText').textContent = m.texto || '';
+  $('#gameover').classList.remove('hidden');   // modal por encima del chat
+}
+function setReadOnly(){
+  $('#say').disabled = true; $('#say').placeholder = t('endedPh');
+  $('#btnSend').disabled = true; $('#btnCortar').disabled = true;
+}
+// parar solo la voz (sin cancelar el turno)
+function stopVoz(){
+  PCM.stop();
+  if(window.speechSynthesis) speechSynthesis.cancel();
+  if(ws && ws.readyState===1) ws.send(JSON.stringify({type:'callar'}));
+}
+// doble clic en un párrafo del Master → corta lo que suene y lo repite hablado
+function repetirVoz(texto){
+  if(!texto) return;
+  if(ws && ws.readyState===1 && $('#voiceOut').checked){
+    PCM.init();
+    PCM.stop();                                   // corta el audio actual
+    ws.send(JSON.stringify({type:'callar'}));      // vacía la cola TTS del servidor
+    ws.send(JSON.stringify({type:'narrar', texto}));
+  } else {
+    speak(texto);                                  // navegador: speak ya cancela el anterior
+  }
+}
+
 // ── log ──────────────────────────────────────────────────────────────────────
 function addEntry(rol, texto, id){
   const div = document.createElement('div');
   div.className = 'entry '+rol; div.dataset.id = id||'';
-  const who = {master:'Master',jugador:'Tú',tirada:'🎲 Tirada',sistema:''}[rol]||rol;
+  const who = {master:t('who_master'),jugador:t('who_jugador'),tirada:'🎲',sistema:''}[rol]||rol;
   div.innerHTML = `<span class="who">${who}</span><span class="txt"></span>`;
   div.querySelector('.txt').textContent = texto;
+  if (rol==='master'){
+    div.title = t('replayHint');
+    div.addEventListener('dblclick', ()=> repetirVoz(div.querySelector('.txt').textContent));
+  }
   if (id && (rol==='jugador'||rol==='master')) {
     const acts = document.createElement('span'); acts.className='acts';
     acts.innerHTML = '<span class="ed">editar</span><span class="del">borrar</span>';
@@ -469,15 +598,15 @@ function addEntry(rol, texto, id){
   return div;
 }
 async function editar(div){
-  const t = div.querySelector('.txt');
-  const nuevo = prompt('Editar entrada:', t.textContent);
+  const txt = div.querySelector('.txt');
+  const nuevo = prompt(t('editPrompt'), txt.textContent);
   if (nuevo==null) return;
   await fetch(`/api/session/${SID}/log/${div.dataset.id}`,{method:'PATCH',
     headers:{'Content-Type':'application/json'},body:JSON.stringify({texto:nuevo})});
-  t.textContent = nuevo;
+  txt.textContent = nuevo;
 }
 async function borrar(div){
-  if(!confirm('¿Borrar esta entrada?')) return;
+  if(!confirm(t('delConfirm'))) return;
   await fetch(`/api/session/${SID}/log/${div.dataset.id}`,{method:'DELETE'});
   div.remove();
 }
@@ -511,19 +640,19 @@ function conectar(introNarrar){
       } else if (m.nombre==='gestionar_reloj'){
         addEntry('tirada', `⏱ ${m.resultado.nombre}: ${m.resultado.actual}/${m.resultado.max}${m.resultado.completo?' — ¡SE COMPLETA!':''}`, '');
       } else if (m.nombre==='pnj_responde'){
-        setAgente('narrador', true, '🗣️ ' + ((m.resultado&&m.resultado.nombre)||'PNJ') + ' (agente) responde…');
+        setAgente('narrador', true, '🗣️ ' + ((m.resultado&&m.resultado.nombre)||'PNJ') + t('pnjResponds'));
       }
     } else if (m.type==='speaking'){
       document.body.classList.toggle('speaking', !!m.value);
       $('#avatarBox') && $('#avatarBox').classList.toggle('talk', !!m.value);
     } else if (m.type==='agente'){
-      if (m.quien==='director' && m.estado==='pensando') setAgente('director', true, '🎬 Director: planificando el beat…');
-      else if (m.quien==='director' && m.estado==='listo') setAgente('director', false, '🎬 ' + ((m.detalle&&m.detalle.foco) || 'beat listo'));
-      else if (m.quien==='narrador') setAgente('narrador', true, '✍️ Narrador improvisa…');
-      else if (m.quien==='mundo') setAgente('mundo', true, '🌐 El mundo se mueve…');
+      if (m.quien==='director' && m.estado==='pensando') setAgente('director', true, t('agDirThinking'));
+      else if (m.quien==='director' && m.estado==='listo') setAgente('director', false, t('agDirReady') + ((m.detalle&&m.detalle.foco) || ''));
+      else if (m.quien==='narrador') setAgente('narrador', true, t('agNarr'));
+      else if (m.quien==='mundo') setAgente('mundo', true, t('agWorldMove'));
     } else if (m.type==='mundo'){
       const av = (m.relojes_avanzados||[]).map(r=>`${r.nombre} ${r.actual}/${r.max}`).join(', ');
-      setAgente('mundo', false, av ? ('🌐 ' + av) : '🌐 mundo estable');
+      setAgente('mundo', false, av ? ('🌐 ' + av) : t('worldStable'));
     } else if (m.type==='relojes'){
       renderRelojes(m.relojes);
     } else if (m.type==='fin_turno'){
@@ -534,12 +663,12 @@ function conectar(introNarrar){
       renderFicha(m.personaje);
       if (m.relojes) renderRelojes(m.relojes);
     } else if (m.type==='game_over'){
-      cortarTurno(); agentesOff();
-      const titulos = {muerte:'☠ HAS MUERTO', locura:'🌀 LOCURA TERMINAL', final:'⌛ FIN DE LA HISTORIA'};
-      $('#goTitle').textContent = titulos[m.causa] || 'FIN';
-      $('#goTitle').style.color = m.causa==='muerte' ? 'var(--warn)' : (m.causa==='locura' ? '#b66bff' : 'var(--accent)');
-      $('#goText').textContent = m.texto || '';
-      $('#play').classList.add('hidden'); $('#gameover').classList.remove('hidden');
+      ended = true; agentesOff();          // ya no se puede seguir jugando
+      setReadOnly();
+      pendingGO = m;
+      esperarYMostrarGameOver();           // espera a que la voz termine de narrar el final
+    } else if (m.type==='voz_parada'){
+      PCM.stop();
     } else if (m.type==='stop_audio'){
       cortarTurno(); agentesOff();
     } else if (m.type==='error'){
@@ -548,6 +677,7 @@ function conectar(introNarrar){
   };
 }
 function enviar(){
+  if(ended) return;                       // partida terminada → solo lectura
   const t = $('#say').value.trim(); if(!t || !ws || ws.readyState!==1) return;
   cortarTurno();                       // corta voz/texto en curso al mandar nueva acción
   addEntry('jugador', t, ''); $('#say').value='';
@@ -561,6 +691,19 @@ $('#btnCortar').onclick = () => {
 $('#btnMute').onclick = () => {
   PCM.setMute(!PCM.muted);
   $('#btnMute').textContent = PCM.muted ? '🔇' : '🔊';
+};
+$('#btnStopVoz').onclick = stopVoz;
+$('#btnLeer').onclick = () => {
+  $('#gameover').classList.add('hidden');     // cierra el modal; el chat queda visible (solo lectura)
+  $('#play').classList.remove('hidden');
+};
+$('#btnSalir').onclick = () => {
+  if(!confirm(t('exitConfirm'))) return;
+  cortarTurno();
+  if(ws){ try{ ws.close(); }catch(e){} ws=null; }
+  ['play','gameover','story','char'].forEach(id=>$('#'+id).classList.add('hidden'));
+  $('#start').classList.remove('hidden');
+  listarPartidas();   // la partida queda guardada y reaparece en la lista
 };
 $('#say').addEventListener('keydown', e=>{ if(e.key==='Enter'){e.preventDefault();enviar();} });
 
@@ -577,16 +720,16 @@ function animarDado(res){
 // ── voz-out (navegador; ElevenLabs queda como mejora) ────────────────────────
 function speak(texto){
   if(!$('#voiceOut').checked || !window.speechSynthesis || !texto) return;
-  const u = new SpeechSynthesisUtterance(texto); u.lang='es-ES';
+  const u = new SpeechSynthesisUtterance(texto); u.lang = LANG==='es' ? 'es-ES' : 'en-US';
   u.rate = Math.min(2.0, parseFloat(($('#vrate')||{}).value) || 1.5);
   speechSynthesis.cancel(); speechSynthesis.speak(u);
 }
 // ── voz-in (experimental) ────────────────────────────────────────────────────
 $('#voiceIn').onchange = e => {
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-  if(!SR){ e.target.checked=false; alert('Tu navegador no soporta voz-in'); return; }
+  if(!SR){ e.target.checked=false; alert(t('voiceInUnsupported')); return; }
   if(e.target.checked){
-    recog = new SR(); recog.lang='es-ES'; recog.continuous=true; recog.interimResults=false;
+    recog = new SR(); recog.lang = LANG==='es' ? 'es-ES' : 'en-US'; recog.continuous=true; recog.interimResults=false;
     recog.onresult = ev => { $('#say').value = ev.results[ev.results.length-1][0].transcript; };
     recog.start();
   } else if(recog){ recog.stop(); recog=null; }
