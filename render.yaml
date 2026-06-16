@@ -3,7 +3,7 @@ services:
   - type: web
     name: rol-hackaton
     runtime: docker
-    plan: free                 # gratis (se duerme tras inactividad); súbelo si quieres que no se duerma
+    plan: starter              # de pago: siempre encendido, no se duerme (~512 MB). Sube a 'standard' si activas RAG.
     healthCheckPath: /health
     envVars:
       # Secretas: se rellenan en el panel de Render (NO se suben al repo).
