@@ -1,0 +1,23 @@
+# Secretos
+.env
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+.pytest_cache/
+
+# PDFs con copyright (uso local) y el índice vectorial generado
+books/
+app/rag/store/
+
+# Partidas guardadas
+sessions/
+
+# OS / editor
+.DS_Store
+
+# Config local de editores/Claude Code
+.claude/
+.cursor/

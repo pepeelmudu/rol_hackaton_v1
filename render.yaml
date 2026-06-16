@@ -1,0 +1,18 @@
+# Despliegue en Render (https://render.com). Conecta el repo y Render lee esto.
+services:
+  - type: web
+    name: rol-hackaton
+    runtime: docker
+    plan: free                 # gratis (se duerme tras inactividad); súbelo si quieres que no se duerma
+    healthCheckPath: /health
+    envVars:
+      # Secretas: se rellenan en el panel de Render (NO se suben al repo).
+      - key: ANTHROPIC_API_KEY
+        sync: false
+      - key: ELEVENLABS_API_KEY
+        sync: false
+      - key: DEEPGRAM_API_KEY
+        sync: false
+      # Voz del Master (puedes cambiarla en el panel).
+      - key: ELEVENLABS_VOICE_ID
+        value: QtPMrakdgePQIUwOX7Ut

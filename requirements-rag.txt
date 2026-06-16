@@ -1,0 +1,9 @@
+# RAG sobre los PDFs (opcional, solo en local o en una instancia con RAM suficiente).
+# Pesa mucho porque sentence-transformers arrastra torch.
+pymupdf>=1.24.0
+chromadb>=0.5.0
+sentence-transformers>=3.0.0
+# OCR para PDFs escaneados (solo imágenes). Requiere el binario `tesseract` con
+# idioma español:  brew install tesseract tesseract-lang
+pytesseract>=0.3.10
+pillow>=10.0.0
