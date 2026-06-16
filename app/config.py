@@ -22,6 +22,8 @@ def require_key(key: str) -> str:
 # Opus 4.8 para la generación pesada de la historia; Sonnet 4.6 para los turnos.
 ANTHROPIC_MODEL_STORY = os.getenv("ANTHROPIC_MODEL_STORY", "claude-opus-4-8")
 ANTHROPIC_MODEL_TURN  = os.getenv("ANTHROPIC_MODEL_TURN",  "claude-sonnet-4-6")
+# Director y Mundo vivo: rápido y barato. Haiku 4.5 NO acepta output_config.effort.
+ANTHROPIC_MODEL_FAST  = os.getenv("ANTHROPIC_MODEL_FAST",  "claude-haiku-4-5")
 # NB: estos modelos NO aceptan temperature/top_p (devuelven 400). Se guía por prompt.
 ANTHROPIC_EFFORT_STORY = os.getenv("ANTHROPIC_EFFORT_STORY", "high")
 ANTHROPIC_EFFORT_TURN  = os.getenv("ANTHROPIC_EFFORT_TURN",  "medium")

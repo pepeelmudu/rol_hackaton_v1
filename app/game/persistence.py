@@ -46,7 +46,8 @@ def listar() -> list[dict]:
         try:
             with open(os.path.join(SESSIONS_DIR, nombre), "r", encoding="utf-8") as f:
                 d = json.load(f)
-            out.append({"id": d.get("id"), "tema": d.get("tema"), "estado": d.get("estado")})
+            out.append({"id": d.get("id"), "tema": d.get("tema"), "estado": d.get("estado"),
+                        "modo": d.get("modo", "campana")})
         except (OSError, json.JSONDecodeError):
             continue
     return out

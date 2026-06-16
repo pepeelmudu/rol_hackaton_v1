@@ -29,6 +29,7 @@ class Personaje:
     suerte: int = 0
     inventario: list[str] = field(default_factory=list)
     notas: list[str] = field(default_factory=list)
+    aterrado: bool = False     # brote temporal: penaliza la próxima tirada
 
     # ── creación ─────────────────────────────────────────────────────────────
     @classmethod
@@ -63,12 +64,22 @@ class Personaje:
 
     # ── tiradas ────────────────────────────────────────────────────────────--
     def valor(self, nombre: str) -> int:
-        """Valor objetivo de una habilidad o característica para una tirada."""
+        """Valor objetivo de una habilidad o característica para una tirada.
+        Si la habilidad no está en la ficha, usa un valor por defecto (no 0)."""
         if nombre in self.habilidades:
-            return self.habilidades[nombre]
+            return int(round(self.habilidades[nombre]))
         if nombre in self.caracteristicas:
             return self.caracteristicas[nombre]
-        return 0
+        return skills.HABILIDAD_DESCONOCIDA
+
+    def ajustar_habilidad(self, nombre: str, exito: bool) -> None:
+        """Progresión: +1% al acertar, -0,5% al fallar (cap 1-99). Las
+        características no progresan así. Crea la habilidad si no existía."""
+        if nombre in self.caracteristicas:
+            return
+        base = self.habilidades.get(nombre, float(skills.HABILIDAD_DESCONOCIDA))
+        base += skills.SUBIDA_EXITO if exito else -skills.BAJADA_FALLO
+        self.habilidades[nombre] = max(1.0, min(99.0, base))
 
     # ── estado vivo ────────────────────────────────────────────────────────--
     def modificar_pv(self, delta: int) -> None:
@@ -84,6 +95,19 @@ class Personaje:
     @property
     def loco(self) -> bool:
         return self.cordura <= 0
+
+    @property
+    def herido(self) -> bool:
+        return 0 < self.pv <= self.pv_max // 2
+
+    def penalizacion_tiradas(self) -> int:
+        """Penalización al objetivo de una tirada por el estado del personaje."""
+        pen = 0
+        if self.herido:
+            pen += 10
+        if self.aterrado:
+            pen += 15
+        return pen
 
     # ── serialización ──────────────────────────────────────────────────────--
     def to_dict(self) -> dict:

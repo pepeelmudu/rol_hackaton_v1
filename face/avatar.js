@@ -64,9 +64,9 @@ function initAvatar(canvas){
 
     const box = new THREE.Box3().setFromObject(gltf.scene);
     const c = box.getCenter(new THREE.Vector3());
-    const s = 3.1 / box.getSize(new THREE.Vector3()).length();
+    const s = 3.8 / box.getSize(new THREE.Vector3()).length();   // más grande
     gltf.scene.scale.setScalar(s);
-    gltf.scene.position.set(-c.x*s, -c.y*s - 0.10, -c.z*s);
+    gltf.scene.position.set(-c.x*s, -c.y*s - 0.42, -c.z*s);        // un poco más abajo
     scene.add(gltf.scene); modelRoot = gltf.scene;
     console.log('[AVATAR] modelo cargado, mallas con morphs:', morphMeshes.length);
   }, undefined, err => console.error('[AVATAR] load error', err));

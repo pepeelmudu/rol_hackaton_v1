@@ -9,7 +9,7 @@ from typing import Any
 import random
 
 from app.game import dice
-from app.game.state import Sesion
+from app.game.state import Sesion, EstadoPartida
 
 # ── definiciones para la API de Claude ───────────────────────────────────────
 TOOLS: list[dict] = [
@@ -79,6 +79,55 @@ TOOLS: list[dict] = [
                         "el jugador ha desentrañado la actual."),
         "input_schema": {"type": "object", "properties": {}},
     },
+    {
+        "name": "gestionar_reloj",
+        "description": ("Avanza (delta positivo) o frena (negativo) un reloj de progreso "
+                        "—un plan o amenaza que avanza con el tiempo. Úsalo cuando una "
+                        "acción del jugador acelere o detenga ese plan."),
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "nombre": {"type": "string"},
+                "delta": {"type": "integer"},
+                "motivo": {"type": "string"},
+            },
+            "required": ["nombre", "delta", "motivo"],
+        },
+    },
+    {
+        "name": "consultar_lore",
+        "description": ("Consulta las reglas/lore/campañas de los libros indexados para "
+                        "citar un dato o regla concreta."),
+        "input_schema": {
+            "type": "object",
+            "properties": {"consulta": {"type": "string"}},
+            "required": ["consulta"],
+        },
+    },
+    {
+        "name": "pnj_responde",
+        "description": ("Cuando el jugador habla o interactúa con un personaje (PNJ) con "
+                        "nombre, llama a esto para obtener su respuesta EN PERSONAJE: ese "
+                        "PNJ es un agente con su propia agenda. Teje su réplica en la escena."),
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "nombre": {"type": "string"},
+                "contexto": {"type": "string", "description": "qué le dice o hace el jugador"},
+            },
+            "required": ["nombre", "contexto"],
+        },
+    },
+    {
+        "name": "concluir_historia",
+        "description": ("Llámalo SOLO cuando la historia llega a un final natural (resuelta "
+                        "o cerrada). Termina la partida con un desenlace."),
+        "input_schema": {
+            "type": "object",
+            "properties": {"desenlace": {"type": "string", "description": "epílogo breve de cierre"}},
+            "required": ["desenlace"],
+        },
+    },
 ]
 
 
@@ -89,18 +138,30 @@ def dispatch(sesion: Sesion, nombre: str, entrada: dict[str, Any],
     p = sesion.personaje
 
     if nombre == "tirar_habilidad":
-        objetivo = p.valor(entrada["habilidad"]) if p else 50
-        tirada = dice.skill_check(objetivo, rng)
+        hab = entrada["habilidad"]
+        objetivo = p.valor(hab) if p else 50
+        pen = p.penalizacion_tiradas() if p else 0          # herido/aterrado penaliza
+        efectivo = max(1, objetivo - pen)
+        tirada = dice.skill_check(efectivo, rng)
+        if p:
+            p.ajustar_habilidad(hab, tirada.exito)          # progresión +1 / -0.5
+            p.aterrado = False                              # el brote se consume al tirar
         return {
-            "habilidad": entrada["habilidad"],
+            "habilidad": hab,
             "motivo": entrada.get("motivo", ""),
+            "valor_actual": round(p.habilidades.get(hab, objetivo), 1) if p else objetivo,
+            "penalizacion": pen,
             **tirada.to_dict(),
         }
 
     if nombre == "modificar_cordura":
+        delta = int(entrada["delta"])
         if p:
-            p.modificar_cordura(int(entrada["delta"]))
-        return {"cordura": p.cordura if p else None, "motivo": entrada.get("motivo", "")}
+            p.modificar_cordura(delta)
+        brote = bool(p and delta <= -4 and p.cordura > 0)   # pérdida fuerte → brote temporal
+        if brote:
+            p.aterrado = True
+        return {"cordura": p.cordura if p else None, "brote": brote, "motivo": entrada.get("motivo", "")}
 
     if nombre == "modificar_pv":
         if p:
@@ -122,4 +183,34 @@ def dispatch(sesion: Sesion, nombre: str, entrada: dict[str, Any],
         sesion.capa_actual += 1
         return {"ok": True, "capa_actual": sesion.capa_actual}
 
+    if nombre == "gestionar_reloj":
+        rel = sesion.relojes.setdefault(entrada["nombre"], {"actual": 0, "max": 6, "faccion": ""})
+        tope = int(rel.get("max", 6))
+        rel["actual"] = max(0, min(tope, int(rel.get("actual", 0)) + int(entrada["delta"])))
+        completo = _comprobar_reloj_completo(sesion, entrada["nombre"], rel, tope)
+        return {"nombre": entrada["nombre"], "actual": rel["actual"], "max": tope,
+                "completo": completo, "motivo": entrada.get("motivo", "")}
+
+    if nombre == "consultar_lore":
+        from app.rag import retriever
+        txt = retriever.recuperar(entrada.get("consulta", ""))
+        return {"resultado": txt or "sin resultados en los libros"}
+
+    if nombre == "concluir_historia":
+        sesion.desenlace = entrada.get("desenlace", "")
+        sesion.estado = EstadoPartida.TERMINADA
+        return {"fin": True}
+
+    # pnj_responde se gestiona en claude_client (necesita el LLM); aquí no llega.
     return {"error": f"herramienta desconocida: {nombre}"}
+
+
+def _comprobar_reloj_completo(sesion: Sesion, nombre: str, rel: dict, tope: int) -> bool:
+    """Si el reloj llega al máximo (y no se había disparado), encola su
+    consecuencia como evento del mundo para que el Narrador la dramatice."""
+    if rel.get("actual", 0) >= tope and not rel.get("completo"):
+        rel["completo"] = True
+        cons = rel.get("consecuencia") or f"Se cumple el plan: «{nombre}»."
+        sesion.eventos_mundo.append(f"[SUCEDE AHORA] {cons}")
+        return True
+    return bool(rel.get("completo"))

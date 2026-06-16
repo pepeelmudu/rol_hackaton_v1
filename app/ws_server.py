@@ -29,6 +29,7 @@ from app.game.state import Sesion, EstadoPartida
 from app.game.character import Personaje
 from app.game import persistence
 from app.llm.claude_client import ClaudeMaster
+from app.llm import tools as game_tools
 from app.rag import retriever
 from app.tts_client import TTSClient
 
@@ -64,6 +65,7 @@ def _persistir(s: Sesion) -> None:
 # ── modelos de petición ──────────────────────────────────────────────────────
 class CrearSesion(BaseModel):
     tema: str
+    modo: str = "campana"   # "campana" | "oneshot"
 
 
 class EditarLog(BaseModel):
@@ -89,7 +91,8 @@ async def listar():
 
 @app.post("/api/session")
 async def crear(body: CrearSesion):
-    s = Sesion(tema=body.tema.strip())
+    modo = body.modo if body.modo in ("campana", "oneshot") else "campana"
+    s = Sesion(tema=body.tema.strip(), modo=modo)
     _persistir(s)
     return s.to_player_dict()
 
@@ -117,7 +120,7 @@ async def generar_historia(sid: str):
     contexto = await loop.run_in_executor(_executor, retriever.recuperar, s.tema)
 
     def _gen():
-        return _get_master().generar_historia(s.tema, contexto)
+        return _get_master().generar_historia(s.tema, contexto, modo=s.modo)
 
     historia = await loop.run_in_executor(_executor, _gen)
     # Separa vista del jugador y notas ocultas del director.
@@ -128,6 +131,13 @@ async def generar_historia(sid: str):
         "intro_jugador": historia.get("intro_jugador", ""),
         "ambientacion": historia.get("ambientacion", ""),
     }
+    # Inicializa el mundo vivo: facciones y relojes de progreso.
+    s.facciones = [{"nombre": f.get("nombre", ""), "objetivo": f.get("objetivo", ""), "estado": "al acecho"}
+                   for f in historia.get("facciones", [])]
+    s.relojes = {r.get("nombre", f"reloj_{i}"): {"actual": 0, "max": int(r.get("max", 6)),
+                                                  "faccion": r.get("faccion", ""),
+                                                  "consecuencia": r.get("consecuencia", "")}
+                 for i, r in enumerate(historia.get("relojes_iniciales", []))}
     s.estado = EstadoPartida.HISTORIA_GENERADA
     _persistir(s)
     return s.to_player_dict()
@@ -342,6 +352,23 @@ async def game(ws: WebSocket):
 async def _procesar_turno(ws: WebSocket, s: Sesion, accion: str, loop, tts, cancel: threading.Event):
     contexto = await loop.run_in_executor(_executor, retriever.recuperar, accion)
 
+    # 🎬 DIRECTOR (rápido) prepara el beat antes de narrar.
+    beat = None
+    if not cancel.is_set():
+        await _safe_send(ws, {"type": "agente", "quien": "director", "estado": "pensando"})
+        try:
+            beat = await loop.run_in_executor(_executor, _get_master().direccion_beat, s, accion)
+        except Exception as e:
+            print(f"[GAME] director error: {e!r}", flush=True)
+        if beat:
+            s.beat_actual = beat
+            await _safe_send(ws, {"type": "agente", "quien": "director", "estado": "listo", "detalle": beat})
+    if cancel.is_set():
+        return
+
+    # ✍️ NARRADOR (Sonnet, streaming + tool use), guiado por el beat.
+    await _safe_send(ws, {"type": "agente", "quien": "narrador", "estado": "narrando"})
+
     def on_token(tok: str):
         if cancel.is_set():
             return
@@ -358,8 +385,8 @@ async def _procesar_turno(ws: WebSocket, s: Sesion, accion: str, loop, tts, canc
             s.add_log("tirada", f"{entrada.get('habilidad')}: {resultado.get('descripcion','')}", ts=time.time())
 
     def _run():
-        return _get_master().turno(s, accion, contexto, on_token=on_token, on_tool=on_tool,
-                                   should_cancel=cancel.is_set)
+        return _get_master().turno(s, accion, contexto, beat=beat, on_token=on_token,
+                                   on_tool=on_tool, should_cancel=cancel.is_set)
 
     try:
         texto = await loop.run_in_executor(_executor, _run)
@@ -374,9 +401,75 @@ async def _procesar_turno(ws: WebSocket, s: Sesion, accion: str, loop, tts, canc
         return
     if tts:
         tts.flush()
+    await _safe_send(ws, {"type": "fin_turno", "texto": texto, "relojes": s.relojes,
+                          "personaje": s.personaje.to_dict() if s.personaje else None})
+
+    # ☠️ ESTADOS FINALES (permadeath / final de la historia).
+    p = s.personaje
+    fin = None
+    if s.estado == EstadoPartida.TERMINADA:                       # el Narrador concluyó
+        fin = {"causa": "final", "texto": s.desenlace or texto}
+    elif p and not p.vivo:
+        fin = {"causa": "muerte", "texto": "Tu investigador ha muerto. Fin de la partida."}
+    elif p and p.loco:
+        fin = {"causa": "locura", "texto": "Tu investigador ha perdido la cordura para siempre."}
+    if fin:
+        s.estado = EstadoPartida.TERMINADA
+        _persistir(s)
+        await _safe_send(ws, {"type": "game_over", **fin})
+        return                                                    # sin mundo vivo ni resumen tras el final
+
+    # 🌐 MUNDO VIVO en segundo plano (no bloquea la voz ni el siguiente turno).
+    if s.relojes or s.facciones:
+        asyncio.create_task(_simular_mundo(ws, s, loop))
+    # 🧠 Memoria continua (campaña): resume cada 5 turnos del Master.
+    if s.modo == "campana" and sum(1 for e in s.log if e.rol == "master") % 5 == 0:
+        asyncio.create_task(_resumir(s, loop))
+
+
+async def _resumir(s: Sesion, loop):
     try:
-        await ws.send_json({"type": "fin_turno", "texto": texto,
-                            "personaje": s.personaje.to_dict() if s.personaje else None})
+        resumen = await loop.run_in_executor(_executor, _get_master().resumir_sesion, s)
+        if resumen:
+            s.resumen_sesion = resumen
+            _persistir(s)
+    except Exception as e:
+        print(f"[GAME] resumen error: {e!r}", flush=True)
+
+
+async def _simular_mundo(ws: WebSocket, s: Sesion, loop):
+    await _safe_send(ws, {"type": "agente", "quien": "mundo", "estado": "simulando"})
+    try:
+        cambios = await loop.run_in_executor(_executor, _get_master().simular_mundo, s)
+    except Exception as e:
+        print(f"[GAME] mundo error: {e!r}", flush=True)
+        return
+    avanzados = []
+    for r in cambios.get("relojes", []):
+        nombre = r.get("nombre")
+        if not nombre:
+            continue
+        rel = s.relojes.setdefault(nombre, {"actual": 0, "max": 6, "faccion": ""})
+        if rel.get("completo"):          # un reloj ya disparado no vuelve a avanzar
+            continue
+        tope = int(rel.get("max", 6))
+        rel["actual"] = max(0, min(tope, int(rel.get("actual", 0)) + int(r.get("delta", 0))))
+        game_tools._comprobar_reloj_completo(s, nombre, rel, tope)   # consecuencia si se completa
+        avanzados.append({"nombre": nombre, "actual": rel["actual"], "max": tope, "motivo": r.get("motivo", "")})
+    nuevos = [e for e in cambios.get("eventos", []) if e]
+    s.eventos_mundo = (s.eventos_mundo + nuevos)[-8:]
+    for f in cambios.get("facciones", []):
+        for ff in s.facciones:
+            if ff.get("nombre") == f.get("nombre"):
+                ff["estado"] = f.get("estado", ff.get("estado"))
+    _persistir(s)
+    await _safe_send(ws, {"type": "mundo", "relojes_avanzados": avanzados, "eventos": nuevos})
+    await _safe_send(ws, {"type": "relojes", "relojes": s.relojes})
+
+
+async def _safe_send(ws: WebSocket, payload: dict):
+    try:
+        await ws.send_json(payload)
     except Exception:
         pass
 

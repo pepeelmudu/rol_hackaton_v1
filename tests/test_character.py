@@ -25,6 +25,18 @@ def test_estado_vivo_y_cordura():
     assert p.cordura == 0 and p.loco
 
 
+def test_estados_y_penalizacion():
+    p = Personaje.generar(rng=random.Random(2))
+    p.pv_max = 10; p.pv = 4                 # herido (<= mitad)
+    assert p.herido and p.penalizacion_tiradas() >= 10
+    p.aterrado = True
+    assert p.penalizacion_tiradas() >= 25   # herido + aterrado
+    p.pv = 0
+    assert not p.vivo
+    p.cordura = 0
+    assert p.loco
+
+
 def test_serializacion_roundtrip():
     p = Personaje.generar("Neo", "Investigador", rng=random.Random(3))
     p.inventario.append("portátil")

@@ -41,7 +41,7 @@
   .stat{display:flex;justify-content:space-between;font-size:12px;color:var(--dim);margin:2px 0}
   .skill{font-size:11px;color:var(--txt);display:flex;justify-content:space-between;padding:1px 0}
   #main{display:flex;flex-direction:column;height:100vh;position:relative}
-  #avatarBox{position:relative;width:100%;height:180px;margin-bottom:16px;
+  #avatarBox{position:relative;width:100%;height:230px;margin-bottom:16px;
     border:1px solid var(--line);border-radius:12px;overflow:hidden;
     background:radial-gradient(circle at 50% 40%, #0f1f18, #050b09)}
   #avatarBox.talk{border-color:var(--accent);box-shadow:0 0 22px rgba(31,224,122,.35)}
@@ -79,6 +79,20 @@
   body.speaking #composer::before{content:'● el Master habla';color:var(--accent);
     font-size:10px;letter-spacing:.1em;display:block;margin-bottom:6px;animation:pulse 1s infinite}
   @keyframes pulse{50%{opacity:.4}}
+  /* panel de agentes */
+  #agentbar{display:flex;align-items:center;gap:8px;padding:8px 18px;border-bottom:1px solid var(--line);
+    background:var(--panel);font-size:11px;flex-wrap:wrap}
+  #agentbar .ag{padding:3px 9px;border:1px solid var(--line);border-radius:20px;color:var(--dim);letter-spacing:.04em;transition:all .2s}
+  #agentbar .ag.active{color:var(--accent);border-color:var(--accent);box-shadow:0 0 10px rgba(31,224,122,.25)}
+  #agMsg{color:var(--dim);font-style:italic;margin-left:auto;max-width:55%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  /* relojes de progreso */
+  #relojesBox:not(:empty){margin-bottom:16px}
+  .reloj{margin-bottom:10px}
+  .reloj .lab{display:flex;justify-content:space-between;font-size:11px;color:var(--dim);margin-bottom:3px}
+  .reloj .lab b{color:var(--txt);font-weight:600}
+  .reloj .seg{display:flex;gap:3px}
+  .reloj .seg i{flex:1;height:8px;border-radius:2px;background:#05100c;border:1px solid var(--line)}
+  .reloj .seg i.on{background:var(--warn);border-color:var(--warn)}
 </style>
 </head>
 <body>
@@ -91,6 +105,11 @@
     <textarea id="tema" rows="3" placeholder="Describe la temática de la partida… p.ej.: 'Hackers que destapan una cripto-secta que adora a una IA dormida'"></textarea>
     <div class="row">
       <button id="btnGen">Generar historia</button>
+      <label class="toggle">Modo
+        <select id="modo" style="background:#05100c;border:1px solid var(--line);color:var(--txt);border-radius:6px;padding:5px">
+          <option value="campana">Campaña</option>
+          <option value="oneshot">One-shot</option>
+        </select></label>
       <span class="sub" style="margin:0">1 jugador (tú) + el Master</span>
     </div>
     <div id="genSpin" class="hidden">
@@ -141,6 +160,7 @@
 <div id="play" class="hidden">
   <aside id="sheet">
     <div id="avatarBox"><canvas id="avatar"></canvas><div class="cap">Master</div></div>
+    <div id="relojesBox"></div>
     <h2>Personaje</h2>
     <div id="charName" style="font-size:13px;margin-bottom:12px;color:var(--accent)"></div>
     <div class="stat"><span>Puntos de Vida</span><span id="pvTxt"></span></div>
@@ -153,11 +173,18 @@
     <div id="skills"></div>
   </aside>
   <section id="main">
+    <div id="agentbar">
+      <span class="ag" data-ag="director">🎬 Director</span>
+      <span class="ag" data-ag="narrador">✍️ Narrador</span>
+      <span class="ag" data-ag="mundo">🌐 Mundo</span>
+      <span id="agMsg"></span>
+    </div>
     <div id="log"></div>
     <div id="composer">
       <div class="row">
         <input id="say" placeholder="¿Qué haces?  (Enter para enviar)" autocomplete="off">
         <button id="btnSend">Enviar</button>
+        <button class="ghost" id="btnMute" title="silenciar audio (sigue por detrás)">🔊</button>
         <button class="ghost" id="btnCortar" title="cortar al Master">✋ Cortar</button>
       </div>
       <div class="row">
@@ -173,6 +200,15 @@
 </div>
 
 <div id="dice"><div><span id="diceN">?</span><small id="diceTxt"></small></div></div>
+
+<!-- Game over -->
+<div id="gameover" class="center hidden">
+  <div class="card" style="text-align:center">
+    <h1 id="goTitle"></h1>
+    <div id="goText" style="line-height:1.6;color:var(--dim);margin:16px 0;max-height:50vh;overflow:auto"></div>
+    <button onclick="location.reload()">Nueva partida</button>
+  </div>
+</div>
 
 <script>
 const $ = s => document.querySelector(s);
@@ -214,16 +250,18 @@ function beginTyping(t){
 
 // ── reproductor de PCM 24kHz (audio de ElevenLabs vía WebSocket) ─────────────
 const PCM = {
-  ctx:null, next:0, analyser:null, sources:[],
+  ctx:null, next:0, analyser:null, gain:null, sources:[], muted:false,
   stop(){                                   // corta y descarta todo el audio encolado
     for(const s of this.sources){ try{ s.stop(); }catch(e){} }
     this.sources = []; this.next = 0;
   },
+  setMute(b){ this.muted = b; if(this.gain) this.gain.gain.value = b ? 0 : 1; },
   init(){
     if(!this.ctx){
       this.ctx = new (window.AudioContext||window.webkitAudioContext)();
       this.analyser = this.ctx.createAnalyser(); this.analyser.fftSize = 1024;
-      this.analyser.connect(this.ctx.destination);   // todo el audio pasa por el analizador
+      this.gain = this.ctx.createGain(); this.gain.gain.value = this.muted ? 0 : 1;
+      this.analyser.connect(this.gain); this.gain.connect(this.ctx.destination);  // mute = gain 0 (sigue sonando por detrás, sin salida)
       window.__pcmAnalyser = this.analyser;           // la cara lee de aquí para mover la boca
     }
     if(this.ctx.state==='suspended') this.ctx.resume();
@@ -265,7 +303,7 @@ $('#btnGen').onclick = async () => {
   startTicker();
   try {
     let r = await fetch('/api/session', {method:'POST',headers:{'Content-Type':'application/json'},
-      body:JSON.stringify({tema})});
+      body:JSON.stringify({tema, modo: ($('#modo')||{}).value || 'campana'})});
     const s = await r.json(); SID = s.id; localStorage.setItem('rol_sid', SID);
     r = await fetch(`/api/session/${SID}/historia`, {method:'POST'});
     const full = await r.json();
@@ -329,6 +367,7 @@ function entrarAPartida(s, narrarIntro){
   $('#play').classList.remove('hidden');
   $('#log').innerHTML = '';                 // limpia por si reanudamos
   renderFicha(s.personaje);
+  renderRelojes(s.relojes);
   for (const e of (s.log||[])) addEntry(e.rol, e.texto, e.id);
   const intro = narrarIntro ? (s.log.find(e=>e.rol==='master')||{}).texto : null;
   conectar(intro);
@@ -344,7 +383,8 @@ async function listarPartidas(){
                   creando_personaje:'creando pj', jugando:'en juego', terminada:'terminada'};
   box.innerHTML = '<div class="sub" style="margin-bottom:8px">Continuar una partida</div>' +
     items.map(it=>`<div class="saved-row" data-id="${it.id}">
-        <span class="s-tema">${((it.tema||'(sin tema)')).replace(/</g,'&lt;').slice(0,52)}</span>
+        <span class="s-tema">${((it.tema||'(sin tema)')).replace(/</g,'&lt;').slice(0,46)}</span>
+        <span class="s-est" style="color:var(--accent)">${it.modo==='oneshot'?'one-shot':'campaña'}</span>
         <span class="s-est">${ESTADO[it.estado]||it.estado}</span>
         <button class="ghost s-go">Continuar</button>
         <span class="s-del" title="borrar">✕</span>
@@ -388,8 +428,28 @@ function renderFicha(p){
   $('#chars').innerHTML = Object.entries(p.caracteristicas||{})
     .map(([k,v])=>`<div class="stat"><span>${k}</span><span>${v}</span></div>`).join('');
   $('#skills').innerHTML = Object.entries(p.habilidades||{})
-    .map(([k,v])=>`<div class="skill"><span>${k}</span><span>${v}%</span></div>`).join('');
+    .map(([k,v])=>`<div class="skill"><span>${k}</span><span>${Math.round(v)}%</span></div>`).join('');
 }
+
+// ── relojes de progreso (mundo vivo) ─────────────────────────────────────────
+function renderRelojes(relojes){
+  const box = $('#relojesBox'); if(!box) return;
+  const keys = Object.keys(relojes||{});
+  if(!keys.length){ box.innerHTML=''; return; }
+  box.innerHTML = '<h2>Relojes</h2>' + keys.map(n=>{
+    const r = relojes[n], max = r.max||6, act = r.actual||0;
+    const segs = Array.from({length:max},(_,i)=>`<i class="${i<act?'on':''}"></i>`).join('');
+    return `<div class="reloj"><div class="lab"><b>${n}</b><span>${act}/${max}</span></div><div class="seg">${segs}</div></div>`;
+  }).join('');
+}
+// ── chips del panel de agentes ───────────────────────────────────────────────
+function setAgente(quien, activo, msg){
+  document.querySelectorAll('#agentbar .ag').forEach(c=>{
+    if(c.dataset.ag===quien) c.classList.toggle('active', activo);
+  });
+  if(msg!=null) $('#agMsg').textContent = msg;
+}
+function agentesOff(){ document.querySelectorAll('#agentbar .ag').forEach(c=>c.classList.remove('active')); }
 
 // ── log ──────────────────────────────────────────────────────────────────────
 function addEntry(rol, texto, id){
@@ -444,17 +504,44 @@ function conectar(introNarrar){
       TURN.buf += m.value;
       if (TURN.typing && !TURN.useTyping){ TURN.txt.textContent = TURN.buf; scrollLog(); }
     } else if (m.type==='tool'){
-      if (m.nombre==='tirar_habilidad') animarDado(m.resultado);
+      if (m.nombre==='tirar_habilidad'){
+        const r = m.resultado;
+        animarDado(r);
+        addEntry('tirada', `🎲 ${r.habilidad} ${r.valor_actual!=null?'('+Math.round(r.valor_actual)+'%)':''} · ${r.dado} → ${(r.nivel||'').replace('_',' ')} ${r.exito?'✓':'✗'}`, '');
+      } else if (m.nombre==='gestionar_reloj'){
+        addEntry('tirada', `⏱ ${m.resultado.nombre}: ${m.resultado.actual}/${m.resultado.max}${m.resultado.completo?' — ¡SE COMPLETA!':''}`, '');
+      } else if (m.nombre==='pnj_responde'){
+        setAgente('narrador', true, '🗣️ ' + ((m.resultado&&m.resultado.nombre)||'PNJ') + ' (agente) responde…');
+      }
     } else if (m.type==='speaking'){
       document.body.classList.toggle('speaking', !!m.value);
       $('#avatarBox') && $('#avatarBox').classList.toggle('talk', !!m.value);
+    } else if (m.type==='agente'){
+      if (m.quien==='director' && m.estado==='pensando') setAgente('director', true, '🎬 Director: planificando el beat…');
+      else if (m.quien==='director' && m.estado==='listo') setAgente('director', false, '🎬 ' + ((m.detalle&&m.detalle.foco) || 'beat listo'));
+      else if (m.quien==='narrador') setAgente('narrador', true, '✍️ Narrador improvisa…');
+      else if (m.quien==='mundo') setAgente('mundo', true, '🌐 El mundo se mueve…');
+    } else if (m.type==='mundo'){
+      const av = (m.relojes_avanzados||[]).map(r=>`${r.nombre} ${r.actual}/${r.max}`).join(', ');
+      setAgente('mundo', false, av ? ('🌐 ' + av) : '🌐 mundo estable');
+    } else if (m.type==='relojes'){
+      renderRelojes(m.relojes);
     } else if (m.type==='fin_turno'){
       if (TURN){ TURN.done = true; if (!TURN.typing) beginTyping(TURN); }
       if (!serverVoice && !gotAudio && TURN) speak(TURN.buf);   // fallback navegador (sin ElevenLabs)
       turnActive = false;
+      agentesOff();
       renderFicha(m.personaje);
+      if (m.relojes) renderRelojes(m.relojes);
+    } else if (m.type==='game_over'){
+      cortarTurno(); agentesOff();
+      const titulos = {muerte:'☠ HAS MUERTO', locura:'🌀 LOCURA TERMINAL', final:'⌛ FIN DE LA HISTORIA'};
+      $('#goTitle').textContent = titulos[m.causa] || 'FIN';
+      $('#goTitle').style.color = m.causa==='muerte' ? 'var(--warn)' : (m.causa==='locura' ? '#b66bff' : 'var(--accent)');
+      $('#goText').textContent = m.texto || '';
+      $('#play').classList.add('hidden'); $('#gameover').classList.remove('hidden');
     } else if (m.type==='stop_audio'){
-      cortarTurno();
+      cortarTurno(); agentesOff();
     } else if (m.type==='error'){
       addEntry('sistema','⚠ '+m.value,'');
     }
@@ -470,6 +557,10 @@ $('#btnSend').onclick = enviar;
 $('#btnCortar').onclick = () => {
   if (ws && ws.readyState===1) ws.send(JSON.stringify({type:'interrumpir'}));
   cortarTurno();
+};
+$('#btnMute').onclick = () => {
+  PCM.setMute(!PCM.muted);
+  $('#btnMute').textContent = PCM.muted ? '🔇' : '🔊';
 };
 $('#say').addEventListener('keydown', e=>{ if(e.key==='Enter'){e.preventDefault();enviar();} });
 

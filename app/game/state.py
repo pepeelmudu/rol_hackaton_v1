@@ -37,6 +37,7 @@ class Sesion:
     id: str = field(default_factory=lambda: uuid.uuid4().hex[:12])
     tema: str = ""
     idioma: str = "es"
+    modo: str = "campana"        # "campana" | "oneshot"
     estado: EstadoPartida = EstadoPartida.CREADA
     # Historia visible para el jugador (intro/resumen).
     historia_publica: dict = field(default_factory=dict)
@@ -47,6 +48,13 @@ class Sesion:
     personaje: Personaje | None = None
     log: list[EntradaLog] = field(default_factory=list)
     resumen_sesion: str = ""   # "lo que ha pasado hasta ahora" (resumen continuo)
+    # ── mundo vivo / multi-agente ────────────────────────────────────────────
+    relojes: dict = field(default_factory=dict)        # {nombre: {actual, max, faccion}}
+    facciones: list = field(default_factory=list)       # [{nombre, objetivo, estado}]
+    eventos_mundo: list = field(default_factory=list)   # sucesos off-screen por tejer
+    beat_actual: dict = field(default_factory=dict)     # último brief del Director
+    pnj_memoria: dict = field(default_factory=dict)     # {nombre_pnj: [intercambios]}
+    desenlace: str = ""                                 # epílogo/final de la partida
 
     # ── log ────────────────────────────────────────────────────────────────--
     def add_log(self, rol: str, texto: str, ts: float = 0.0, **meta) -> EntradaLog:
@@ -76,9 +84,11 @@ class Sesion:
         return d
 
     def to_player_dict(self) -> dict:
-        """Vista para el frontend: SIN notas del director (evita spoilers)."""
+        """Vista para el frontend: SIN notas del director ni internos de agentes
+        (evita spoilers). Mantiene relojes y facciones (se muestran en el panel)."""
         d = self.to_dict()
-        d.pop("notas_director", None)
+        for oculto in ("notas_director", "beat_actual", "eventos_mundo", "pnj_memoria"):
+            d.pop(oculto, None)
         return d
 
     @classmethod

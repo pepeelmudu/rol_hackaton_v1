@@ -30,37 +30,45 @@ TIRADA_CARACTERISTICA: dict[str, tuple[int, int, int]] = {
     "EDU": (2, 6, 6),
 }
 
-# Habilidades con su valor base (%). Mezcla de clásicas + reskin techy.
-HABILIDADES_BASE: dict[str, int] = {
-    # — Techy / hacker / cripto —
-    "Informática": 5,
-    "Hackeo": 1,
-    "Criptografía": 1,
-    "Electrónica": 1,
-    "OSINT (Buscar info)": 25,
-    "Ingeniería Social": 5,
-    "Finanzas / Cripto": 5,
-    "Vigilancia digital": 10,
-    # — Clásicas de investigación —
-    "Psicología": 10,
-    "Persuasión": 10,
-    "Labia": 5,
-    "Intimidar": 15,
-    "Descubrir": 25,
-    "Escuchar": 20,
-    "Sigilo": 20,
-    "Cerrajería": 1,
-    "Primeros Auxilios": 30,
-    "Medicina": 1,
-    "Conducir": 20,
+# Habilidades con su valor base (%). Las cotidianas (que cualquier persona
+# desempeña) rondan el 50% para que las tiradas no salgan siempre mal; las
+# especializadas/técnicas empiezan más bajas (requieren formación).
+HABILIDADES_BASE: dict[str, float] = {
+    # — Cotidianas (~45-50%) —
+    "Escuchar": 50,
+    "Descubrir": 50,
+    "OSINT (Buscar info)": 50,
+    "Conducir": 50,
+    "Psicología": 45,
+    "Persuasión": 45,
+    "Sigilo": 45,
+    "Pelea": 45,
+    "Primeros Auxilios": 45,
+    "Trepar": 45,
+    "Saltar": 45,
+    "Labia": 40,
+    "Intimidar": 40,
     "Esquivar": 0,          # se calcula a partir de DES (ver character.py)
-    "Pelea": 25,
-    "Armas de Fuego": 20,
-    "Trepar": 20,
-    "Saltar": 20,
-    "Historia": 5,
-    "Ocultismo": 5,
+    # — Técnicas / techy (requieren formación) —
+    "Armas de Fuego": 40,
+    "Informática": 40,
+    "Ingeniería Social": 40,
+    "Vigilancia digital": 35,
+    "Hackeo": 30,
+    "Electrónica": 30,
+    "Finanzas / Cripto": 30,
+    "Historia": 30,
+    "Criptografía": 25,
+    "Cerrajería": 25,
+    "Ocultismo": 20,
+    "Medicina": 15,
 }
+
+# Habilidad no listada en la ficha → valor por defecto al tirarla.
+HABILIDAD_DESCONOCIDA = 25
+# Progresión: sube al acertar, baja (menos) al fallar.
+SUBIDA_EXITO = 1.0
+BAJADA_FALLO = 0.5
 
 # Cuántos puntos de habilidad puede repartir el jugador en la creación (aprox.).
 PUNTOS_HABILIDAD_OCUPACION = 300
