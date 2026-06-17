@@ -28,7 +28,7 @@ from app.config import SERVER_PORT, require_key, ELEVENLABS_VOICE_ID
 from app.game.state import Sesion, EstadoPartida
 from app.game.character import Personaje
 from app.game import persistence
-from app.llm.claude_client import ClaudeMaster
+from app.llm.claude_client import ClaudeMaster, MasterSobrecargado
 from app.llm import tools as game_tools
 from app.rag import retriever
 from app.tts_client import TTSClient
@@ -124,7 +124,14 @@ async def generar_historia(sid: str):
     def _gen():
         return _get_master().generar_historia(s.tema, contexto, modo=s.modo, idioma=s.idioma)
 
-    historia = await loop.run_in_executor(_executor, _gen)
+    try:
+        historia = await loop.run_in_executor(_executor, _gen)
+    except MasterSobrecargado as e:
+        return JSONResponse({"error": str(e)}, status_code=503)
+    except Exception as e:
+        print(f"[HISTORIA] error generando: {e!r}", flush=True)
+        return JSONResponse({"error": "No se pudo generar la historia. Inténtalo de nuevo."},
+                            status_code=502)
     # Separa vista del jugador y notas ocultas del director.
     s.notas_director = historia
     s.historia_publica = {

@@ -386,9 +386,10 @@ $('#btnGen').onclick = async () => {
       body:JSON.stringify({tema, modo: ($('#modo')||{}).value || 'campana', idioma: LANG})});
     const s = await r.json(); SID = s.id; localStorage.setItem('rol_sid', SID);
     r = await fetch(`/api/session/${SID}/historia`, {method:'POST'});
-    const full = await r.json();
+    const full = await r.json().catch(()=>({error:'respuesta no válida del servidor'}));
+    if(!r.ok){ throw new Error(full.error || ('HTTP '+r.status)); }
     mostrarHistoria(full.historia_publica);
-  } catch(e){ $('#startErr').textContent = t('genErr') + e; }
+  } catch(e){ $('#startErr').textContent = t('genErr') + (e.message || e); }
   finally { stopTicker(); $('#btnGen').disabled=false; $('#genSpin').classList.add('hidden'); }
 };
 // etiqueta de velocidad

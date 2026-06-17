@@ -8,11 +8,60 @@ Modelos: NO se pasa temperature/top_p (Opus 4.8 / Sonnet 4.6 devuelven 400).
 El bloque estático del system usa prompt caching.
 """
 from __future__ import annotations
-from typing import Callable
+from typing import Callable, TypeVar
 import json
 import random
+import time
 
 import anthropic
+
+T = TypeVar("T")
+
+# Errores transitorios de la API que merecen reintento (sobrecarga, límite de
+# tasa, caídas momentáneas o 5xx). El overloaded_error (529) es el más típico.
+_RETRYABLE = (
+    anthropic.APIConnectionError,
+    anthropic.APITimeoutError,
+    anthropic.RateLimitError,
+    anthropic.InternalServerError,
+)
+_MAX_REINTENTOS = 5
+_BACKOFF_BASE = 1.5  # segundos: 1.5, 3, 6, 12, 24 (+ jitter)
+
+
+class MasterSobrecargado(RuntimeError):
+    """La API de Claude sigue sobrecargada tras agotar los reintentos."""
+
+
+def _es_sobrecarga(e: anthropic.APIStatusError) -> bool:
+    if e.status_code in (429, 500, 502, 503, 529):
+        return True
+    body = getattr(e, "body", None)
+    if isinstance(body, dict):
+        return body.get("error", {}).get("type") in ("overloaded_error", "api_error")
+    return False
+
+
+def _con_reintentos(fn: Callable[[], T], descripcion: str = "llamada") -> T:
+    """Ejecuta fn() reintentando ante errores transitorios con backoff exponencial."""
+    ultimo: Exception | None = None
+    for intento in range(_MAX_REINTENTOS):
+        try:
+            return fn()
+        except anthropic.APIStatusError as e:
+            if not _es_sobrecarga(e):
+                raise
+            ultimo = e
+        except _RETRYABLE as e:
+            ultimo = e
+        if intento < _MAX_REINTENTOS - 1:
+            espera = _BACKOFF_BASE * (2 ** intento) + random.uniform(0, 1)
+            print(f"[CLAUDE] {descripcion}: API saturada ({type(ultimo).__name__}), "
+                  f"reintento {intento + 1}/{_MAX_REINTENTOS - 1} en {espera:.1f}s", flush=True)
+            time.sleep(espera)
+    raise MasterSobrecargado(
+        f"La IA está saturada ahora mismo ({descripcion}). Inténtalo de nuevo en unos segundos."
+    ) from ultimo
 
 from app.config import (
     ANTHROPIC_MODEL_STORY, ANTHROPIC_MODEL_TURN, ANTHROPIC_MODEL_FAST,
@@ -44,16 +93,18 @@ class ClaudeMaster:
         user = (f"Diseña una aventura con esta temática propuesta por el jugador:\n"
                 f"«{tema}»\n{forma}\n{_dir_idioma(idioma)} (los campos visibles para el "
                 f"jugador deben ir en ese idioma).{contexto}")
-        with self._client.messages.stream(
-            model=ANTHROPIC_MODEL_STORY,
-            max_tokens=STORY_MAX_TOKENS,
-            system=prompts.STORY_GEN_SYSTEM,
-            thinking={"type": "adaptive"},
-            output_config={"effort": ANTHROPIC_EFFORT_STORY,
-                           "format": {"type": "json_schema", "schema": prompts.STORY_SCHEMA}},
-            messages=[{"role": "user", "content": user}],
-        ) as stream:
-            msg = stream.get_final_message()
+        def _call():
+            with self._client.messages.stream(
+                model=ANTHROPIC_MODEL_STORY,
+                max_tokens=STORY_MAX_TOKENS,
+                system=prompts.STORY_GEN_SYSTEM,
+                thinking={"type": "adaptive"},
+                output_config={"effort": ANTHROPIC_EFFORT_STORY,
+                               "format": {"type": "json_schema", "schema": prompts.STORY_SCHEMA}},
+                messages=[{"role": "user", "content": user}],
+            ) as stream:
+                return stream.get_final_message()
+        msg = _con_reintentos(_call, "generar_historia")
         texto = next((b.text for b in msg.content if b.type == "text"), "{}")
         return json.loads(texto)
 
@@ -62,26 +113,28 @@ class ClaudeMaster:
         amb = f"\nAmbientación: {ambientacion}" if ambientacion else ""
         user = (f"Temática de la partida: «{tema}».{amb}\nCrea un personaje que encaje. "
                 f"{_dir_idioma(idioma)}")
-        with self._client.messages.stream(
-            model=ANTHROPIC_MODEL_TURN,
-            max_tokens=600,
-            system=prompts.CHAR_GEN_SYSTEM,
-            output_config={"effort": "low",
-                           "format": {"type": "json_schema", "schema": prompts.CHAR_SCHEMA}},
-            messages=[{"role": "user", "content": user}],
-        ) as stream:
-            msg = stream.get_final_message()
+        def _call():
+            with self._client.messages.stream(
+                model=ANTHROPIC_MODEL_TURN,
+                max_tokens=600,
+                system=prompts.CHAR_GEN_SYSTEM,
+                output_config={"effort": "low",
+                               "format": {"type": "json_schema", "schema": prompts.CHAR_SCHEMA}},
+                messages=[{"role": "user", "content": user}],
+            ) as stream:
+                return stream.get_final_message()
+        msg = _con_reintentos(_call, "generar_personaje")
         return json.loads(next((b.text for b in msg.content if b.type == "text"), "{}"))
 
     # ── agentes rápidos: Director y Mundo vivo (Haiku, salida JSON) ──────────--
     def _json_rapido(self, system: str, user: str, schema: dict, max_tokens: int) -> dict:
-        msg = self._client.messages.create(
+        msg = _con_reintentos(lambda: self._client.messages.create(
             model=ANTHROPIC_MODEL_FAST,   # Haiku 4.5: sin output_config.effort
             max_tokens=max_tokens,
             system=system,
             output_config={"format": {"type": "json_schema", "schema": schema}},
             messages=[{"role": "user", "content": user}],
-        )
+        ), "json_rapido")
         import json as _json
         return _json.loads(next((b.text for b in msg.content if b.type == "text"), "{}"))
 
@@ -120,10 +173,10 @@ class ClaudeMaster:
         """Resumen continuo (memoria) para campañas largas. Haiku, barato."""
         log = [e for e in sesion.log if e.rol in ("jugador", "master")][-30:]
         texto = "\n".join(f"{e.rol}: {e.texto}" for e in log)[:6000]
-        msg = self._client.messages.create(
+        msg = _con_reintentos(lambda: self._client.messages.create(
             model=ANTHROPIC_MODEL_FAST, max_tokens=400,
             system=prompts.RESUMEN_SYSTEM,
-            messages=[{"role": "user", "content": texto or "(aún no ha pasado nada)"}])
+            messages=[{"role": "user", "content": texto or "(aún no ha pasado nada)"}]), "resumir_sesion")
         return next((b.text for b in msg.content if b.type == "text"), "").strip()
 
     def _pnj_responde(self, sesion: Sesion, entrada: dict) -> dict:
@@ -137,8 +190,8 @@ class ClaudeMaster:
         system = prompts.PNJ_SYSTEM.format(nombre=nombre, rol=rol, secreto=secreto) + " " + _dir_idioma(sesion.idioma)
         mem = list(sesion.pnj_memoria.get(nombre, []))[-6:]
         messages = mem + [{"role": "user", "content": contexto}]
-        msg = self._client.messages.create(
-            model=ANTHROPIC_MODEL_FAST, max_tokens=220, system=system, messages=messages)
+        msg = _con_reintentos(lambda: self._client.messages.create(
+            model=ANTHROPIC_MODEL_FAST, max_tokens=220, system=system, messages=messages), "pnj_responde")
         reply = next((b.text for b in msg.content if b.type == "text"), "").strip()
         hist = sesion.pnj_memoria.setdefault(nombre, [])
         hist.extend([{"role": "user", "content": contexto}, {"role": "assistant", "content": reply}])
@@ -161,22 +214,31 @@ class ClaudeMaster:
             if should_cancel and should_cancel():
                 return texto_final
             piezas: list[str] = []
-            with self._client.messages.stream(
-                model=ANTHROPIC_MODEL_TURN,
-                max_tokens=TURN_MAX_TOKENS,
-                system=system,
-                tools=game_tools.TOOLS,
-                thinking={"type": "adaptive"},   # razona sobre la acción → más improvisación
-                output_config={"effort": ANTHROPIC_EFFORT_TURN},
-                messages=messages,
-            ) as stream:
-                for fragmento in stream.text_stream:
-                    if should_cancel and should_cancel():
-                        return "".join(piezas)   # corta: cierra el stream al salir
-                    piezas.append(fragmento)
-                    if on_token:
-                        on_token(fragmento)
-                msg = stream.get_final_message()
+
+            def _stream_turno():
+                # Si reintentamos, no podemos haber emitido tokens ya (duplicaría).
+                if piezas:
+                    raise MasterSobrecargado("stream interrumpido tras emitir tokens")
+                with self._client.messages.stream(
+                    model=ANTHROPIC_MODEL_TURN,
+                    max_tokens=TURN_MAX_TOKENS,
+                    system=system,
+                    tools=game_tools.TOOLS,
+                    thinking={"type": "adaptive"},   # razona sobre la acción → más improvisación
+                    output_config={"effort": ANTHROPIC_EFFORT_TURN},
+                    messages=messages,
+                ) as stream:
+                    for fragmento in stream.text_stream:
+                        if should_cancel and should_cancel():
+                            return None   # corta: cierra el stream al salir
+                        piezas.append(fragmento)
+                        if on_token:
+                            on_token(fragmento)
+                    return stream.get_final_message()
+
+            msg = _con_reintentos(_stream_turno, "turno")
+            if msg is None:   # cancelado durante el stream
+                return "".join(piezas)
 
             texto_turno = "".join(piezas)
             if texto_turno:
